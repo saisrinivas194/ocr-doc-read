@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocRead — OCR API for developers (human-level or flagged)</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230a0b0d'/><text x='16' y='22' font-size='18' text-anchor='middle' fill='%2322c3a6' font-family='system-ui'>D</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0b0d;
+      --surface: #12141a;
+      --border: #1e2129;
+      --text: #e8eaef;
+      --text-muted: #8b909a;
+      --accent: #22c3a6;
+      --accent-dim: #1a9d85;
+      --warning: #e5a84a;
+      --code-bg: #0d0e12;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+    header {
+      padding: 20px 0 32px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo { font-weight: 700; font-size: 1.1rem; color: var(--accent); }
+    .tagline { color: var(--text-muted); font-size: 0.9rem; margin-top: 4px; }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 48px 0 16px;
+      line-height: 1.2;
+    }
+    .lead {
+      font-size: 1.25rem;
+      color: var(--text-muted);
+      margin-bottom: 40px;
+    }
+    .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 64px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 0.95rem;
+      transition: background 0.2s, color 0.2s;
+    }
+    .btn-primary { background: var(--accent); color: var(--bg); }
+    .btn-primary:hover { background: var(--accent-dim); }
+    .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: var(--border); }
+    section { padding: 48px 0; }
+    section h2 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin-bottom: 24px;
+      color: var(--text);
+    }
+    .pipeline {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 24px;
+      background: var(--surface);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 32px;
+    }
+    .pipeline span {
+      padding: 10px 16px;
+      background: var(--code-bg);
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+    }
+    .pipeline .arrow { color: var(--accent); font-size: 1.2rem; }
+    .pipeline .opt { color: var(--text-muted); }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .card h3 { font-size: 1.1rem; margin-bottom: 8px; color: var(--accent); }
+    .card p { color: var(--text-muted); font-size: 0.95rem; }
+    pre, code { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+    .code-block .key { color: #7dd3fc; }
+    .code-block .str { color: #86efac; }
+    .code-block .num { color: #fbbf24; }
+    .code-block .flag { color: var(--warning); }
+    .comparison { margin: 32px 0; }
+    .comparison h3 { font-size: 1rem; margin-bottom: 8px; color: var(--text-muted); }
+    .comparison pre { margin-top: 8px; }
+    .bad { border-left: 3px solid #ef4444; }
+    .good { border-left: 3px solid var(--accent); }
+    .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+    .tabs button {
+      padding: 8px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.9rem;
+    }
+    .tabs button.active { background: var(--border); color: var(--text); }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    footer {
+      padding: 48px 0 32px;
+      border-top: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      text-align: center;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">DocRead</div>
+      <div class="tagline">OCR API for developers (human-level or flagged)</div>
+    </header>
+
+    <h1>High accuracy OCR. Without complexity.</h1>
+    <p class="lead">A complete OCR pipeline. Confidence-aware results, type-safe JSON output, and optional schema-based extraction. Never let a low-confidence value reach your database unflagged.</p>
+    <div class="ctas">
+      <a href="/app" class="btn btn-primary">Process document (upload &amp; confidence)</a>
+      <a href="#api" class="btn btn-secondary">Try the API</a>
+      <a href="/docs" class="btn btn-secondary">Read documentation</a>
+    </div>
+
+    <section>
+      <h2>The pipeline</h2>
+      <div class="pipeline">
+        <span>Document</span>
+        <span class="arrow">→</span>
+        <span class="opt">Optimizer (optional)</span>
+        <span class="arrow">→</span>
+        <span>OCR</span>
+        <span class="arrow">→</span>
+        <span>Structured Data</span>
+      </div>
+      <p style="color: var(--text-muted); margin-bottom: 24px;">Multi-model consensus (two OCR passes merged). Upload a PDF or image; get strict, type-safe JSON with <code>hil_flag</code> and <code>consensus_reached</code>. Use <code>POST /v1/optimize</code> with ground truth to measure accuracy and improve your schema.</p>
+      <div class="two-col">
+        <div class="card">
+          <h3>Multi-model consensus</h3>
+          <p>Two OCR runs are merged. Agreement → higher confidence; disagreement → flagged for review.</p>
+        </div>
+        <div class="card">
+          <h3>Optimizer / Train</h3>
+          <p>Upload document + ground truth. Get accuracy per field and suggestions to tune your schema.</p>
+        </div>
+        <div class="card">
+          <h3>Prevent silent failures</h3>
+          <p>Low-confidence or consensus-disagreement extractions are flagged. No silent hallucinations.</p>
+        </div>
+        <div class="card">
+          <h3>Type-safe JSON</h3>
+          <p>Strictly validated response schemas. Optional schema for vendor, date, total, etc.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Traditional OCR vs DocRead</h2>
+      <div class="two-col comparison">
+        <div>
+          <h3>Traditional OCR</h3>
+          <pre class="bad">1 Vendor: Acm@ C0rp
+2 Date: 20Z4-0I-I5
+3 Total: $ I,Z5O.OO
+// Error: Ambiguous characters</pre>
+        </div>
+        <div>
+          <h3>DocRead output</h3>
+          <pre class="good">{
+  "vendor": {
+    "value": "Acme Corp",
+    "hil_flag": false
+  },
+  "total": {
+    "value": 1250.00,
+    "hil_flag": true,
+    "reason": "Confidence 0.88 (Threshold 0.90)"
+  }
+}</pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="api">
+      <h2>Universal API</h2>
+      <p style="color: var(--text-muted); margin-bottom: 16px;">REST API. No SDKs. POST a file and get JSON back.</p>
+      <div class="tabs">
+        <button type="button" class="active" data-tab="curl">cURL</button>
+        <button type="button" data-tab="python">Python</button>
+        <button type="button" data-tab="ts">TypeScript</button>
+      </div>
+      <div id="curl" class="tab-content active">
+        <pre><code>curl -X POST "http://localhost:8000/v1/process" \
+  -H "X-API-Key: dr_dev_12345" \
+  -F "file=@./invoice.pdf" \
+  -F 'extraction_schema={"vendor":"string","date":"string","total":"number"}'</code></pre>
+      </div>
+      <div id="python" class="tab-content">
+        <pre><code>import requests
+
+url = "http://localhost:8000/v1/process"
+headers = {"X-API-Key": "dr_dev_12345"}
+files = {"file": open("./invoice.pdf", "rb")}
+data = {"extraction_schema": '{"vendor":"string","total":"number"}'}
+
+resp = requests.post(url, headers=headers, files=files, data=data)
+print(resp.json())  # Typed JSON with hil_flag</code></pre>
+      </div>
+      <div id="ts" class="tab-content">
+        <pre><code>const form = new FormData();
+form.append("file", fileInput.files[0]);
+form.append("extraction_schema", JSON.stringify({ vendor: "string", total: "number" }));
+
+const res = await fetch("http://localhost:8000/v1/process", {
+  method: "POST",
+  headers: { "X-API-Key": "dr_dev_12345" },
+  body: form,
+});
+const data = await res.json();  // Type-safe response</code></pre>
+      </div>
+    </section>
+
+    <footer>
+      <p>DocRead — OCR API. Ship in minutes, not weeks. <a href="/docs">API docs</a> · <a href="https://www.deepread.tech/">Inspired by DeepRead</a></p>
+    </footer>
+  </div>
+  <script>
+    document.querySelectorAll('.tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

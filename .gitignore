@@ -1,0 +1,20 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.so
+.Python
+.env
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Optional: large outputs (uncomment if you don't want to push these)
+# covid vaccine.pdf
+# covid_vaccine_output.json
