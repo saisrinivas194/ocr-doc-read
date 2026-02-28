@@ -20,6 +20,20 @@ class ProcessResponse(BaseModel):
     consensus_reached: Optional[bool] = None  # True when multi-model agreed
 
 
+class SuggestedField(BaseModel):
+    """A field suggested from document analysis."""
+    name: str
+    type: str = "string"  # string | number
+
+
+class SuggestFieldsResponse(BaseModel):
+    """Response from /v1/suggest-fields: suggested extraction fields from document."""
+    success: bool = True
+    raw_text_preview: Optional[str] = None
+    suggested_fields: list[SuggestedField] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class OptimizeResponse(BaseModel):
     """Response from /v1/optimize: accuracy vs ground truth and suggested schema."""
     success: bool = True

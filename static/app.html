@@ -89,6 +89,23 @@
     .summary-item strong { display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; }
     .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 8px; vertical-align: middle; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .fields-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 20px; margin-top: 8px; }
+    .field-cb { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .field-cb input { width: auto; }
+    .field-cb span { font-size: 0.9rem; color: var(--text); }
+    .field-cb .type { font-size: 0.75rem; color: var(--text-muted); }
+    .add-field-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+    .add-field-row input[type="text"] { width: 160px; }
+    .add-field-row select { padding: 8px 12px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.9rem; }
+    .custom-fields-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .custom-field-tag { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; }
+    .custom-field-tag .name { color: var(--accent); }
+    .custom-field-tag .type { color: var(--text-muted); font-size: 0.75rem; }
+    .custom-field-tag button { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 0 4px; font-size: 1rem; line-height: 1; }
+    .custom-field-tag button:hover { color: var(--danger); }
+    .presets-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+    .presets-row select { padding: 8px 12px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; color: var(--text); min-width: 180px; }
+    .presets-row input[type="text"] { width: 140px; }
   </style>
 </head>
 <body>
@@ -102,11 +119,55 @@
     <div class="card">
       <h2>Upload</h2>
       <form id="form">
-        <label for="file">Document (PDF or image)</label>
-        <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp" required />
+        <label for="file">Document (PDF or image — any type)</label>
+        <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.tiff,.bmp,image/*,application/pdf" required />
         <label for="apiKey" class="mt">API Key</label>
         <input type="text" id="apiKey" name="apiKey" value="dr_dev_12345" placeholder="X-API-Key" />
-        <label for="schema" class="mt">Extraction schema (optional JSON)</label>
+        <label class="mt">Analyze document first (suggest fields from file)</label>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+          <button type="button" class="btn btn-secondary" id="analyzeBtn" disabled>Analyze document</button>
+          <span id="analyzeStatus" style="font-size:0.85rem;color:var(--text-muted);"></span>
+        </div>
+        <div id="suggestedSection" class="hidden" style="margin-top:12px;">
+          <label>Suggested from your document (check which to extract, uncheck which you don’t need)</label>
+          <div class="fields-grid" id="suggestedFieldsGrid"></div>
+          <details style="margin-top:8px;">
+            <summary style="cursor:pointer;color:var(--text-muted);font-size:0.9rem;">Preview OCR text</summary>
+            <pre id="rawPreviewSuggest" style="font-size:0.8rem;white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:6px;padding:12px;background:var(--code-bg);border-radius:8px;color:var(--text-muted);"></pre>
+          </details>
+        </div>
+        <label class="mt">Fields to extract (select to add)</label>
+        <div class="fields-grid" id="fieldsGrid">
+          <label class="field-cb"><input type="checkbox" data-field="vendor" data-type="string" /> <span>Vendor</span><span class="type">string</span></label>
+          <label class="field-cb"><input type="checkbox" data-field="date" data-type="string" /> <span>Date</span><span class="type">string</span></label>
+          <label class="field-cb"><input type="checkbox" data-field="total" data-type="number" /> <span>Total</span><span class="type">number</span></label>
+          <label class="field-cb"><input type="checkbox" data-field="amount" data-type="number" /> <span>Amount</span><span class="type">number</span></label>
+          <label class="field-cb"><input type="checkbox" data-field="invoice_number" data-type="string" /> <span>Invoice #</span><span class="type">string</span></label>
+          <label class="field-cb"><input type="checkbox" data-field="beneficiary_name" data-type="string" /> <span>Beneficiary name</span><span class="type">string</span></label>
+          <label class="field-cb"><input type="checkbox" data-field="certificate_id" data-type="string" /> <span>Certificate ID</span><span class="type">string</span></label>
+          <label class="field-cb"><input type="checkbox" data-field="vaccination_status" data-type="string" /> <span>Vaccination status</span><span class="type">string</span></label>
+          <label class="field-cb"><input type="checkbox" data-field="vaccine_name" data-type="string" /> <span>Vaccine name</span><span class="type">string</span></label>
+        </div>
+        <label class="mt">Add your own field (name + type)</label>
+        <div class="add-field-row">
+          <input type="text" id="customFieldName" placeholder="e.g. patient_id" />
+          <select id="customFieldType">
+            <option value="string">string</option>
+            <option value="number">number</option>
+          </select>
+          <button type="button" class="btn btn-secondary" id="addCustomFieldBtn">Add field</button>
+        </div>
+        <div class="custom-fields-list" id="customFieldsList"></div>
+        <label class="mt">Presets (save/load field sets as files)</label>
+        <div class="presets-row">
+          <select id="presetSelect">
+            <option value="">— Load preset —</option>
+          </select>
+          <button type="button" class="btn btn-secondary" id="loadPresetBtn">Load</button>
+          <input type="text" id="presetName" placeholder="Preset name" />
+          <button type="button" class="btn btn-secondary" id="savePresetBtn">Save as preset</button>
+        </div>
+        <label for="schema" class="mt">Or paste custom schema JSON (overrides above if set)</label>
         <textarea id="schema" name="schema" placeholder='{"vendor":"string","date":"string","total":"number"}'></textarea>
         <button type="submit" class="btn btn-primary mt" id="submitBtn">Process</button>
       </form>
@@ -154,6 +215,127 @@
     const rawPreview = document.getElementById('rawPreview');
     const submitBtn = document.getElementById('submitBtn');
 
+    const PRESETS_KEY = 'docread_presets';
+    let customFields = [];
+
+    document.getElementById('file').addEventListener('change', function() {
+      document.getElementById('analyzeBtn').disabled = !this.files || !this.files.length;
+      document.getElementById('suggestedSection').classList.add('hidden');
+      document.getElementById('analyzeStatus').textContent = '';
+    });
+
+    function getCurrentSchema() {
+      const schemaStr = document.getElementById('schema').value.trim();
+      if (schemaStr) {
+        try { return JSON.parse(schemaStr); } catch (_) {}
+      }
+      const obj = {};
+      document.querySelectorAll('#fieldsGrid input[type="checkbox"]:checked').forEach(function(cb) {
+        obj[cb.dataset.field] = cb.dataset.type;
+      });
+      document.querySelectorAll('#suggestedFieldsGrid input.suggested-cb:checked').forEach(function(cb) {
+        obj[cb.dataset.field] = cb.dataset.type;
+      });
+      customFields.forEach(function(f) { obj[f.name] = f.type; });
+      return obj;
+    }
+
+    document.getElementById('analyzeBtn').addEventListener('click', async function() {
+      const fileInput = document.getElementById('file');
+      const apiKey = document.getElementById('apiKey').value.trim();
+      if (!fileInput.files || !fileInput.files[0]) return;
+      const btn = this;
+      const status = document.getElementById('analyzeStatus');
+      btn.disabled = true;
+      status.textContent = 'Analyzing…';
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+      try {
+        const res = await fetch('/v1/suggest-fields', {
+          method: 'POST',
+          headers: { 'X-API-Key': apiKey },
+          body: formData,
+        });
+        const data = await res.json();
+        if (!data.success) {
+          status.textContent = data.warnings && data.warnings.length ? data.warnings[0] : 'Analysis failed';
+          btn.disabled = false;
+          return;
+        }
+        const grid = document.getElementById('suggestedFieldsGrid');
+        grid.innerHTML = (data.suggested_fields || []).map(function(f) {
+          return '<label class="field-cb"><input type="checkbox" class="suggested-cb" data-field="' + escapeHtml(f.name) + '" data-type="' + escapeHtml(f.type || 'string') + '" checked /> <span>' + escapeHtml(f.name) + '</span><span class="type">' + escapeHtml(f.type || 'string') + '</span></label>';
+        }).join('');
+        document.getElementById('rawPreviewSuggest').textContent = data.raw_text_preview || '';
+        document.getElementById('suggestedSection').classList.remove('hidden');
+        status.textContent = (data.suggested_fields || []).length + ' fields suggested';
+      } catch (e) {
+        status.textContent = e.message || 'Request failed';
+      }
+      btn.disabled = false;
+    });
+
+    function renderCustomFields() {
+      const el = document.getElementById('customFieldsList');
+      el.innerHTML = customFields.map(function(f, i) {
+        return '<span class="custom-field-tag"><span class="name">' + escapeHtml(f.name) + '</span><span class="type">' + f.type + '</span><button type="button" data-i="' + i + '" aria-label="Remove">×</button></span>';
+      }).join('');
+      el.querySelectorAll('button').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          customFields.splice(parseInt(btn.dataset.i, 10), 1);
+          renderCustomFields();
+        });
+      });
+    }
+
+    function refreshPresetSelect() {
+      const sel = document.getElementById('presetSelect');
+      let presets = {};
+      try { presets = JSON.parse(localStorage.getItem(PRESETS_KEY) || '{}'); } catch (_) {}
+      sel.innerHTML = '<option value="">— Load preset —</option>' + Object.keys(presets).sort().map(function(n) {
+        return '<option value="' + escapeHtml(n) + '">' + escapeHtml(n) + '</option>';
+      }).join('');
+    }
+
+    document.getElementById('addCustomFieldBtn').addEventListener('click', function() {
+      const name = (document.getElementById('customFieldName').value || '').trim().replace(/\s+/g, '_');
+      const type = document.getElementById('customFieldType').value;
+      if (!name) return;
+      if (customFields.some(function(f) { return f.name === name; })) return;
+      customFields.push({ name: name, type: type });
+      document.getElementById('customFieldName').value = '';
+      renderCustomFields();
+    });
+
+    document.getElementById('savePresetBtn').addEventListener('click', function() {
+      const name = (document.getElementById('presetName').value || '').trim();
+      if (!name) { alert('Enter a preset name'); return; }
+      const schema = getCurrentSchema();
+      if (Object.keys(schema).length === 0) { alert('Add at least one field or paste schema'); return; }
+      let presets = {};
+      try { presets = JSON.parse(localStorage.getItem(PRESETS_KEY) || '{}'); } catch (_) {}
+      presets[name] = schema;
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+      refreshPresetSelect();
+      document.getElementById('presetName').value = '';
+    });
+
+    document.getElementById('loadPresetBtn').addEventListener('click', function() {
+      const sel = document.getElementById('presetSelect');
+      const name = sel.value;
+      if (!name) return;
+      let presets = {};
+      try { presets = JSON.parse(localStorage.getItem(PRESETS_KEY) || '{}'); } catch (_) {}
+      const schema = presets[name];
+      if (!schema) return;
+      document.getElementById('schema').value = JSON.stringify(schema, null, 2);
+      customFields = [];
+      renderCustomFields();
+      document.querySelectorAll('#fieldsGrid input[type="checkbox"]').forEach(function(cb) { cb.checked = false; });
+    });
+
+    refreshPresetSelect();
+
     function confidenceClass(c) {
       if (c == null) return 'mid';
       if (c >= 0.9) return 'high';
@@ -178,12 +360,13 @@
 
       const fileInput = document.getElementById('file');
       const apiKey = document.getElementById('apiKey').value.trim();
-      const schemaStr = document.getElementById('schema').value.trim();
+      const schemaObj = getCurrentSchema();
+      const schemaToSend = Object.keys(schemaObj).length ? JSON.stringify(schemaObj) : '';
 
       const formData = new FormData();
       formData.append('file', fileInput.files[0]);
-      if (schemaStr) {
-        try { JSON.parse(schemaStr); formData.append('extraction_schema', schemaStr); } catch (_) {}
+      if (schemaToSend) {
+        try { JSON.parse(schemaToSend); formData.append('extraction_schema', schemaToSend); } catch (_) {}
       }
 
       try {

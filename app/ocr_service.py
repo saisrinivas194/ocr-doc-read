@@ -7,7 +7,8 @@ import pytesseract
 from PIL import Image, ImageEnhance, ImageOps
 
 from app.config import settings
-from app.models import ExtractionField, ProcessResponse, OptimizeResponse
+from app.models import ExtractionField, ProcessResponse, OptimizeResponse, SuggestFieldsResponse, SuggestedField
+from app.ai_extractor import extract_fields_ai
 
 
 def _preprocess_for_ocr(img: Image.Image) -> Image.Image:
@@ -78,6 +79,94 @@ def _run_ocr_psm(images: list[Image.Image], psm: int = 3) -> tuple[str, list[dic
 def _run_ocr(images: list[Image.Image]) -> tuple[str, list[dict]]:
     """Run Tesseract OCR (default PSM 3)."""
     return _run_ocr_psm(images, psm=3)
+
+
+def _slug(s: str) -> str:
+    """Turn a label into a field name: lowercase, spaces to underscores, alphanumeric + underscore."""
+    s = re.sub(r"[^\w\s]", "", s.lower())
+    s = re.sub(r"\s+", "_", s.strip())
+    return s or "field"
+
+
+def _guess_type(value: str) -> str:
+    """Guess string vs number from value."""
+    v = value.strip()
+    if not v:
+        return "string"
+    if re.match(r"^[\d,.\s\$€£%+-]+$", v) and re.search(r"\d", v):
+        return "number"
+    return "string"
+
+
+def _suggest_fields_from_text(raw_text: str) -> list[SuggestedField]:
+    """
+    Suggest extraction fields from any document by detecting structure in the text.
+    No fixed document type: works for invoices, forms, certificates, letters, receipts, etc.
+    Looks for Label: value, Label / value, Label - value, and similar patterns.
+    """
+    seen: set[str] = set()
+    out: list[SuggestedField] = []
+
+    # Generic patterns: "Label" followed by separator and "value" (any document structure)
+    patterns = [
+        re.compile(r"([A-Za-z][A-Za-z0-9\s\-&.,\'()]+?)\s*[\/:]\s*([^\n]+)", re.MULTILINE),
+        re.compile(r"([A-Za-z][A-Za-z0-9\s\-&.,\'()]+?)\s*[-–—]\s*([^\n]+)", re.MULTILINE),
+        re.compile(r"([A-Za-z][A-Za-z0-9\s\-&.,\'()]+?)\s{2,}([^\n]+)", re.MULTILINE),
+        re.compile(r"^([A-Za-z][A-Za-z0-9\s\-&.,\'()]+?)\s*:\s*([^\n]+)", re.MULTILINE),
+        re.compile(r"([A-Za-z][A-Za-z0-9\s\-&.,\'()]+?)\s*#\s*([^\n]+)", re.MULTILINE),
+    ]
+    for pattern in patterns:
+        for m in pattern.finditer(raw_text):
+            label = m.group(1).strip()
+            value = (m.group(2).strip() if m.lastindex >= 2 else "")[:100]
+            name = _slug(label)
+            if len(name) < 2 or len(name) > 50:
+                continue
+            if name in seen:
+                continue
+            seen.add(name)
+            ftype = _guess_type(value)
+            out.append(SuggestedField(name=name, type=ftype))
+
+    # Also: short lines that look like section/field headers (e.g. "Customer Name" on its own line)
+    for line in raw_text.splitlines():
+        line = line.strip()
+        if 3 <= len(line) <= 50 and re.match(r"^[A-Za-z][A-Za-z0-9\s\-&.,\'()]+$", line):
+            name = _slug(line)
+            if name and name not in seen and not name.startswith("http"):
+                seen.add(name)
+                out.append(SuggestedField(name=name, type="string"))
+
+    return out[:40]  # cap so UI stays usable
+
+
+def suggest_fields_from_document(file_content: bytes, filename: str) -> SuggestFieldsResponse:
+    """Run OCR on document and suggest extraction fields from structure/labels. Accepts PDF, image (any type)."""
+    try:
+        images = _image_from_bytes(file_content, filename)
+    except Exception as e:
+        return SuggestFieldsResponse(
+            success=False,
+            warnings=[f"Failed to load document: {e}"],
+        )
+    try:
+        raw_text, _ = _run_ocr(images)
+    except Exception as e:
+        err = str(e).strip()
+        if "tesseract" in err.lower():
+            return SuggestFieldsResponse(
+                success=False,
+                warnings=["Tesseract OCR not installed or not on PATH. Install: brew install tesseract"],
+            )
+        return SuggestFieldsResponse(success=False, warnings=[f"OCR failed: {err}"])
+    suggested = _suggest_fields_from_text(raw_text)
+    preview = raw_text[:3000] + ("..." if len(raw_text) > 3000 else "")
+    return SuggestFieldsResponse(
+        success=True,
+        raw_text_preview=preview,
+        suggested_fields=suggested,
+        warnings=[],
+    )
 
 
 def _extract_with_schema(raw_text: str, schema: Optional[dict]) -> tuple[dict[str, ExtractionField], list[str]]:
@@ -219,10 +308,13 @@ def process_document(
     filename: str,
     schema: Optional[dict] = None,
     use_consensus: Optional[bool] = None,
+    use_ai: Optional[bool] = None,
 ) -> ProcessResponse:
     """Main pipeline: document → [optional multi-model OCR] → structured data with confidence and HIL flags."""
     if use_consensus is None:
         use_consensus = getattr(settings, "use_consensus", True)
+    if use_ai is None:
+        use_ai = getattr(settings, "use_ai", False)
     try:
         images = _image_from_bytes(file_content, filename)
     except Exception as e:
@@ -244,6 +336,14 @@ def process_document(
             fields2, w2 = _extract_with_schema(raw2, schema)
             fields, consensus_reached = _merge_consensus(fields1, fields2)
             warnings = list(dict.fromkeys(w1 + w2))
+
+            # Optional AI structured extraction (overrides regex extraction when available)
+            if use_ai and isinstance(schema, dict) and schema:
+                ai_fields, ai_warnings = extract_fields_ai(raw_text, schema)
+                warnings = list(dict.fromkeys(warnings + ai_warnings))
+                for k, v in ai_fields.items():
+                    if v.value is not None and v.value != "":
+                        fields[k] = v
             return ProcessResponse(
                 success=True,
                 raw_text=raw_text[:5000] + ("..." if len(raw_text) > 5000 else ""),
@@ -254,6 +354,12 @@ def process_document(
             )
         raw_text, pages = _run_ocr(images)
         fields, warnings = _extract_with_schema(raw_text, schema)
+        if use_ai and isinstance(schema, dict) and schema:
+            ai_fields, ai_warnings = extract_fields_ai(raw_text, schema)
+            warnings = list(dict.fromkeys(warnings + ai_warnings))
+            for k, v in ai_fields.items():
+                if v.value is not None and v.value != "":
+                    fields[k] = v
         return ProcessResponse(
             success=True,
             raw_text=raw_text[:5000] + ("..." if len(raw_text) > 5000 else ""),
@@ -291,12 +397,13 @@ def optimize_document(
     filename: str,
     ground_truth: dict[str, Any],
     extraction_schema: Optional[dict] = None,
+    use_ai: bool = False,
 ) -> OptimizeResponse:
     """
     Train/optimize: run extraction and compare to ground truth.
     Returns accuracy per field and overall, plus suggestions to improve schema.
     """
-    result = process_document(file_content, filename, schema=extraction_schema or ground_truth)
+    result = process_document(file_content, filename, schema=extraction_schema or ground_truth, use_ai=use_ai)
     if not result.success:
         return OptimizeResponse(
             success=False,

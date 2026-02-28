@@ -92,6 +92,39 @@ Response includes `accuracy_overall`, `accuracy_per_field`, `extraction_result`,
 - `CONFIDENCE_THRESHOLD` — Fields below this confidence get `hil_flag: true` (default: `0.90`).
 - `USE_CONSENSUS` — Run two OCR models and merge (`true`, default); set to `false` for single-pass only.
 
+## Optional: AI model extraction (better fields)
+
+DocRead can optionally use an AI model to convert OCR text into structured JSON fields with confidence.
+
+### Enable OpenAI-compatible provider
+
+Set in your `.env` (or environment variables):
+
+- `USE_AI=true`
+- `AI_PROVIDER=openai`
+- `AI_BASE_URL=https://api.openai.com/v1`
+- `AI_MODEL=gpt-4o-mini`
+- `AI_API_KEY=...`
+
+Then call the API with `use_ai=true` (form field) and provide `extraction_schema`.
+
+### Enable local Ollama provider
+
+- `USE_AI=true`
+- `AI_PROVIDER=ollama`
+- `AI_BASE_URL=http://localhost:11434`
+- `AI_MODEL=llama3.1`
+
+### Example request (AI enabled)
+
+```bash
+curl -X POST "http://localhost:8000/v1/process" \
+  -H "X-API-Key: dr_dev_12345" \
+  -F "file=@./sample.png" \
+  -F 'extraction_schema={"vendor":"string","date":"string","total":"number"}' \
+  -F "use_ai=true"
+```
+
 ### Sample files
 
 The repo includes `sample.png` and `sample.pdf` (invoice-style text) for testing. To regenerate them:

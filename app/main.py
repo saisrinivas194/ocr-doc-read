@@ -6,8 +6,8 @@ import json
 import os
 
 from app.auth import verify_api_key
-from app.models import ProcessResponse, OptimizeResponse
-from app.ocr_service import process_document, optimize_document
+from app.models import ProcessResponse, OptimizeResponse, SuggestFieldsResponse
+from app.ocr_service import process_document, optimize_document, suggest_fields_from_document
 
 app = FastAPI(
     title="DeepRead-style OCR API",
@@ -48,6 +48,28 @@ async def app_page():
     return {"message": "App not found. Ensure static/app.html exists."}
 
 
+@app.get("/v1/suggest-fields")
+async def suggest_fields_get():
+    return {
+        "error": "Method Not Allowed",
+        "message": "Use POST with X-API-Key and file (PDF or image) to get suggested fields.",
+        "docs": "/docs",
+    }
+
+
+@app.post("/v1/suggest-fields", response_model=SuggestFieldsResponse)
+async def suggest_fields(
+    file: UploadFile = File(...),
+    _: str = Depends(verify_api_key),
+):
+    """
+    Upload a document (PDF or image). Returns suggested extraction fields detected from the document structure.
+    Use these to choose which fields to extract, then call POST /v1/process with the same file and extraction_schema.
+    """
+    content = await file.read()
+    return suggest_fields_from_document(content, file.filename or "file")
+
+
 @app.get("/v1/process")
 async def process_get():
     """GET not allowed; use POST with X-API-Key and file."""
@@ -62,6 +84,7 @@ async def process_get():
 async def process(
     file: UploadFile = File(...),
     extraction_schema: str = Form(None),
+    use_ai: bool = Form(False, description="If true, use AI model for schema extraction (requires AI_PROVIDER config)"),
     _: str = Depends(verify_api_key),
 ):
     """
@@ -75,7 +98,7 @@ async def process(
             schema_obj = json.loads(extraction_schema)
         except json.JSONDecodeError:
             pass
-    return process_document(content, file.filename or "file", schema=schema_obj)
+    return process_document(content, file.filename or "file", schema=schema_obj, use_ai=use_ai)
 
 
 @app.get("/v1/optimize")
@@ -92,6 +115,7 @@ async def optimize(
     file: UploadFile = File(...),
     ground_truth: str = Form(..., description="JSON object: expected field names and values"),
     extraction_schema: str = Form(None),
+    use_ai: bool = Form(False, description="If true, use AI model for schema extraction during optimize"),
     _: str = Depends(verify_api_key),
 ):
     """
@@ -109,7 +133,13 @@ async def optimize(
             schema_obj = json.loads(extraction_schema)
         except json.JSONDecodeError:
             pass
-    return optimize_document(content, file.filename or "file", ground_truth=gt, extraction_schema=schema_obj)
+    return optimize_document(
+        content,
+        file.filename or "file",
+        ground_truth=gt,
+        extraction_schema=schema_obj,
+        use_ai=use_ai,
+    )
 
 
 @app.get("/favicon.ico")
